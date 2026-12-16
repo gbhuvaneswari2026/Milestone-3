@@ -1,0 +1,44 @@
+
+# ---------------------------------------------------------------------
+# 11. Export model + training-gallery embeddings for Milestone 03 Flask app
+# Run after the best checkpoint has been reloaded in Section 9.
+# This uses the exact ImprovedResNet50 architecture from this script.
+# ---------------------------------------------------------------------
+gallery_ds = FashionDataset(train_df, eval_transform)
+gallery_loader = DataLoader(
+    gallery_ds,
+    batch_size=128,
+    shuffle=False,
+    num_workers=NUM_WORKERS,
+    pin_memory=(device.type == "cuda"),
+)
+
+gallery_embeddings, gallery_labels = extract_embeddings(
+    model, gallery_loader, use_training_model=True
+)
+
+deployment_artifact = {
+    "model_state_dict": {
+        key: value.detach().cpu()
+        for key, value in model.state_dict().items()
+    },
+    "class_to_idx": class_to_idx,
+    "class_names": class_names,
+    "gallery_embeddings": F.normalize(gallery_embeddings.cpu().float(), dim=1),
+    "gallery_labels": gallery_labels.cpu().long(),
+    "image_size": IMAGE_SIZE,
+    "embedding_dim": 128,
+    "architecture": "ImprovedResNet50: ResNet50 + 2048-512-128 embedding head + classifier",
+    "group_column": "productDisplayName (normalized into group_id)",
+    "best_epoch": checkpoint["best_epoch"],
+    "validation_metrics": checkpoint["validation_metrics"],
+}
+deployment_path = OUTPUT_DIR / "fashion_model_artifacts.pt"
+torch.save(deployment_artifact, deployment_path)
+
+print("\\nMilestone 03 deployment artefact exported:")
+print(" -", deployment_path)
+print(" - Gallery embeddings:", tuple(gallery_embeddings.shape))
+print(" - Gallery labels:", tuple(gallery_labels.shape))
+print(" - Classes:", len(class_names))
+print(" - Best epoch:", checkpoint["best_epoch"])
